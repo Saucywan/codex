@@ -2203,6 +2203,10 @@
         },
         "status": {
           "$ref": "#/definitions/TurnStatus"
+        },
+        "transient": {
+          "description": "True when this turn is a one-off transient exchange, such as `/btw`.",
+          "type": "boolean"
         }
       },
       "required": [

@@ -82,6 +82,7 @@ async fn queued_slash_compact_dispatches_after_active_turn() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -119,6 +120,7 @@ async fn queued_slash_review_with_args_dispatches_after_active_turn() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -166,6 +168,7 @@ async fn queued_slash_review_with_args_restores_for_edit() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -180,7 +183,7 @@ async fn queued_slash_review_with_args_restores_for_edit() {
 
 #[tokio::test]
 async fn slash_btw_with_args_submits_transient_turn_without_message_history() {
-    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    let (mut chat, mut rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.thread_id = Some(ThreadId::new());
 
     chat.dispatch_command_with_args(
@@ -200,6 +203,18 @@ async fn slash_btw_with_args_submits_transient_turn_without_message_history() {
         other => panic!("expected /btw to submit a transient turn, got {other:?}"),
     }
     assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+
+    let rendered_btw_question = (0..10).any(|_| match rx.try_recv() {
+        Ok(AppEvent::InsertHistoryCell(cell)) => {
+            cell.as_any().is::<history_cell::BtwQuestionCell>()
+        }
+        Ok(_) => false,
+        Err(_) => false,
+    });
+    assert!(
+        rendered_btw_question,
+        "/btw should render a labeled question field"
+    );
 }
 
 #[tokio::test]
@@ -213,6 +228,7 @@ async fn queued_bang_shell_dispatches_after_active_turn() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -248,6 +264,7 @@ async fn queued_empty_bang_shell_reports_help_when_dequeued_and_drains_next_inpu
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -296,6 +313,7 @@ async fn queued_bang_shell_waits_for_user_shell_completion_before_next_input() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -345,6 +363,7 @@ async fn assert_cancelled_queued_menu_drains_next_input(command: &str, expected_
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -397,6 +416,7 @@ async fn queued_slash_menu_selection_drains_next_input() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -441,6 +461,7 @@ async fn queued_bare_rename_drains_next_input_after_name_update() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -501,6 +522,7 @@ async fn queued_inline_rename_does_not_drain_again_before_turn_started() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -572,6 +594,7 @@ async fn queued_inline_rename_does_not_drain_again_before_turn_started() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     chat.handle_codex_event(Event {
@@ -603,6 +626,7 @@ async fn queued_unknown_slash_reports_error_when_dequeued() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1456,6 +1480,7 @@ async fn slash_copy_uses_agent_message_item_when_turn_complete_omits_final_text(
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     complete_assistant_message(
@@ -1553,6 +1578,7 @@ async fn queued_follow_up_suppresses_agent_turn_complete_notification() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     chat.queue_user_message("Continue".into());
@@ -1578,6 +1604,7 @@ async fn queued_menu_slash_keeps_agent_turn_complete_notification() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     queue_composer_text_with_tab(&mut chat, "/model");
@@ -2071,6 +2098,7 @@ async fn queued_fast_slash_applies_before_next_queued_message() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -2164,6 +2192,7 @@ async fn compact_queues_user_messages_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 

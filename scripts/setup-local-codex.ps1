@@ -95,6 +95,14 @@ if ($Build) {
     Push-Location (Join-Path $repoRoot "codex-rs")
     try {
         $buildStartedAt = Get-Date
+        $previousReleaseLto = $env:CARGO_PROFILE_RELEASE_LTO
+        $previousReleaseCodegenUnits = $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS
+        if ([string]::IsNullOrWhiteSpace($env:CARGO_PROFILE_RELEASE_LTO)) {
+            $env:CARGO_PROFILE_RELEASE_LTO = "false"
+        }
+        if ([string]::IsNullOrWhiteSpace($env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS)) {
+            $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
+        }
         & cargo build -p codex-cli --release
         if ($LASTEXITCODE -ne 0) {
             $depsExe = Join-Path $repoRoot "codex-rs\target\release\deps\codex.exe"
@@ -109,6 +117,16 @@ if ($Build) {
             } else {
                 throw "cargo build failed with exit code $LASTEXITCODE"
             }
+        }
+        if ([string]::IsNullOrWhiteSpace($previousReleaseLto)) {
+            Remove-Item Env:\CARGO_PROFILE_RELEASE_LTO -ErrorAction SilentlyContinue
+        } else {
+            $env:CARGO_PROFILE_RELEASE_LTO = $previousReleaseLto
+        }
+        if ([string]::IsNullOrWhiteSpace($previousReleaseCodegenUnits)) {
+            Remove-Item Env:\CARGO_PROFILE_RELEASE_CODEGEN_UNITS -ErrorAction SilentlyContinue
+        } else {
+            $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = $previousReleaseCodegenUnits
         }
     }
     finally {

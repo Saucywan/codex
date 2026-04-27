@@ -199,6 +199,7 @@ pub(crate) async fn apply_bespoke_event_handling(
                     let state = thread_state.lock().await;
                     state.active_turn_snapshot().unwrap_or_else(|| Turn {
                         id: payload.turn_id.clone(),
+                        transient: payload.transient,
                         items: Vec::new(),
                         error: None,
                         status: TurnStatus::InProgress,
@@ -2046,6 +2047,7 @@ async fn handle_turn_plan_update(
 struct TurnCompletionMetadata {
     status: TurnStatus,
     error: Option<TurnError>,
+    transient: bool,
     started_at: Option<i64>,
     completed_at: Option<i64>,
     duration_ms: Option<i64>,
@@ -2062,6 +2064,7 @@ async fn emit_turn_completed_with_status(
         thread_id: conversation_id.to_string(),
         turn: Turn {
             id: event_turn_id,
+            transient: turn_completion_metadata.transient,
             items: vec![],
             error: turn_completion_metadata.error,
             status: turn_completion_metadata.status,
@@ -2286,6 +2289,7 @@ async fn handle_turn_complete(
         TurnCompletionMetadata {
             status,
             error,
+            transient: turn_summary.transient,
             started_at: turn_summary.started_at,
             completed_at: turn_complete_event.completed_at,
             duration_ms: turn_complete_event.duration_ms,
@@ -2312,6 +2316,7 @@ async fn handle_turn_interrupted(
         TurnCompletionMetadata {
             status: TurnStatus::Interrupted,
             error: None,
+            transient: turn_summary.transient,
             started_at: turn_summary.started_at,
             completed_at: turn_aborted_event.completed_at,
             duration_ms: turn_aborted_event.duration_ms,
@@ -4228,6 +4233,7 @@ mod tests {
                     started_at: Some(42),
                     model_context_window: None,
                     collaboration_mode_kind: Default::default(),
+                    transient: false,
                 }),
             );
             state.track_current_turn_event(

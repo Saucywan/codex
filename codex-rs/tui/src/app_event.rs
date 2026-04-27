@@ -409,6 +409,7 @@ pub(crate) enum AppEvent {
     ConsolidateAgentMessage {
         source: String,
         cwd: PathBuf,
+        transient: bool,
     },
 
     /// Replace the contiguous run of streaming `ProposedPlanStreamCell`s at the

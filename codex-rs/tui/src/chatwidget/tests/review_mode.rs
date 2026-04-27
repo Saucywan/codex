@@ -231,6 +231,7 @@ async fn steer_rejection_queues_review_follow_up_before_existing_queued_messages
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     chat.handle_codex_event(Event {
@@ -1298,6 +1299,7 @@ async fn interrupted_turn_error_message_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1338,6 +1340,7 @@ async fn interrupted_turn_after_goal_budget_limited_uses_budget_message_snapshot
                     started_at: None,
                     completed_at: None,
                     duration_ms: None,
+                    transient: false,
                 },
             },
         ),
@@ -1374,6 +1377,7 @@ async fn interrupted_turn_after_goal_budget_limited_uses_budget_message_snapshot
                     started_at: None,
                     completed_at: None,
                     duration_ms: None,
+                    transient: false,
                 },
             },
         ),
@@ -1396,6 +1400,7 @@ async fn direct_budget_limited_turn_uses_budget_message_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     chat.handle_codex_event(Event {
@@ -1427,6 +1432,7 @@ async fn budget_limited_turn_restores_queued_input_without_submitting() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     chat.handle_codex_event(Event {
@@ -1464,6 +1470,7 @@ async fn interrupted_turn_pending_steers_message_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1607,6 +1614,7 @@ async fn enter_submits_steer_while_review_is_running() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1656,6 +1664,7 @@ async fn review_queues_user_messages_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 

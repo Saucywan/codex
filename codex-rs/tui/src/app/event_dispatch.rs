@@ -206,17 +206,27 @@ impl App {
             AppEvent::EndInitialHistoryReplayBuffer => {
                 self.finish_initial_history_replay_buffer(tui);
             }
-            AppEvent::ConsolidateAgentMessage { source, cwd } => {
+            AppEvent::ConsolidateAgentMessage {
+                source,
+                cwd,
+                transient,
+            } => {
                 if !self.terminal_resize_reflow_enabled() {
                     self.transcript_reflow.clear();
                     return Ok(AppRunControl::Continue);
                 }
                 let end = self.transcript_cells.len();
-                let start =
-                    trailing_run_start::<history_cell::AgentMessageCell>(&self.transcript_cells);
+                let start = if transient {
+                    trailing_run_start::<history_cell::BtwAnswerStreamCell>(&self.transcript_cells)
+                } else {
+                    trailing_run_start::<history_cell::AgentMessageCell>(&self.transcript_cells)
+                };
                 if start < end {
-                    let consolidated: Arc<dyn HistoryCell> =
-                        Arc::new(history_cell::AgentMarkdownCell::new(source, &cwd));
+                    let consolidated: Arc<dyn HistoryCell> = if transient {
+                        Arc::new(history_cell::BtwAnswerMarkdownCell::new(source, &cwd))
+                    } else {
+                        Arc::new(history_cell::AgentMarkdownCell::new(source, &cwd))
+                    };
                     self.transcript_cells
                         .splice(start..end, std::iter::once(consolidated.clone()));
 

@@ -928,6 +928,7 @@ pub(crate) struct ChatWidget {
     thread_name: Option<String>,
     thread_rename_block_message: Option<String>,
     active_side_conversation: bool,
+    active_btw_turn: bool,
     normal_placeholder_text: String,
     side_placeholder_text: String,
     forked_from: Option<ThreadId>,
@@ -2053,6 +2054,7 @@ impl ChatWidget {
                 self.app_event_tx.send(AppEvent::ConsolidateAgentMessage {
                     source,
                     cwd: self.config.cwd.to_path_buf(),
+                    transient: self.active_btw_turn,
                 });
             }
         }
@@ -2856,6 +2858,7 @@ impl ChatWidget {
         self.pending_status_indicator_restore = false;
         self.user_turn_pending_start = false;
         self.agent_turn_running = false;
+        self.active_btw_turn = false;
         self.goal_status_active_turn_started_at = None;
         self.turn_sleep_inhibitor
             .set_turn_running(/*turn_running*/ false);
@@ -3320,6 +3323,7 @@ impl ChatWidget {
         // Reset running state and clear streaming buffers.
         self.user_turn_pending_start = false;
         self.agent_turn_running = false;
+        self.active_btw_turn = false;
         self.goal_status_active_turn_started_at = None;
         self.turn_sleep_inhibitor
             .set_turn_running(/*turn_running*/ false);
@@ -5079,10 +5083,12 @@ impl ChatWidget {
                 // Reset the flag even if we don't show separator (no work was done)
                 self.needs_final_message_separator = false;
             }
-            self.stream_controller = Some(StreamController::new(
-                self.current_stream_width(/*reserved_cols*/ 2),
-                &self.config.cwd,
-            ));
+            let width = self.current_stream_width(/*reserved_cols*/ 2);
+            self.stream_controller = Some(if self.active_btw_turn {
+                StreamController::new_btw_answer(width, &self.config.cwd)
+            } else {
+                StreamController::new(width, &self.config.cwd)
+            });
         }
         if let Some(controller) = self.stream_controller.as_mut()
             && controller.push(&delta)
@@ -5617,6 +5623,7 @@ impl ChatWidget {
             thread_name: None,
             thread_rename_block_message: None,
             active_side_conversation: false,
+            active_btw_turn: false,
             normal_placeholder_text: placeholder,
             side_placeholder_text: side_placeholder,
             forked_from: None,
@@ -6518,6 +6525,9 @@ impl ChatWidget {
         if !self.submit_op(op.clone()) {
             return (false, None);
         }
+        if transient {
+            self.active_btw_turn = true;
+        }
         if render_in_history {
             self.user_turn_pending_start = true;
         }
@@ -6585,12 +6595,21 @@ impl ChatWidget {
                         local_image_paths.clone(),
                         remote_image_urls.clone(),
                     ));
-                self.add_to_history(history_cell::new_user_prompt(
-                    text,
-                    text_elements,
-                    local_image_paths,
-                    remote_image_urls,
-                ));
+                if transient {
+                    self.add_to_history(history_cell::new_btw_question(
+                        text,
+                        text_elements,
+                        local_image_paths,
+                        remote_image_urls,
+                    ));
+                } else {
+                    self.add_to_history(history_cell::new_user_prompt(
+                        text,
+                        text_elements,
+                        local_image_paths,
+                        remote_image_urls,
+                    ));
+                }
                 self.record_visible_user_turn_for_copy();
             } else if !remote_image_urls.is_empty() {
                 self.last_rendered_user_message_event =
@@ -6600,12 +6619,21 @@ impl ChatWidget {
                         Vec::new(),
                         remote_image_urls.clone(),
                     ));
-                self.add_to_history(history_cell::new_user_prompt(
-                    String::new(),
-                    Vec::new(),
-                    Vec::new(),
-                    remote_image_urls,
-                ));
+                if transient {
+                    self.add_to_history(history_cell::new_btw_question(
+                        String::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        remote_image_urls,
+                    ));
+                } else {
+                    self.add_to_history(history_cell::new_user_prompt(
+                        String::new(),
+                        Vec::new(),
+                        Vec::new(),
+                        remote_image_urls,
+                    ));
+                }
                 self.record_visible_user_turn_for_copy();
             }
         }
@@ -6653,6 +6681,7 @@ impl ChatWidget {
         for turn in turns {
             let Turn {
                 id: turn_id,
+                transient,
                 items,
                 status,
                 error,
@@ -6660,6 +6689,7 @@ impl ChatWidget {
                 completed_at,
                 duration_ms,
             } = turn;
+            self.active_btw_turn = transient;
             if matches!(status, TurnStatus::InProgress) {
                 self.last_non_retry_error = None;
                 self.on_task_started();
@@ -6676,6 +6706,7 @@ impl ChatWidget {
                         thread_id: self.thread_id.map(|id| id.to_string()).unwrap_or_default(),
                         turn: Turn {
                             id: turn_id,
+                            transient,
                             items: Vec::new(),
                             status,
                             error,
@@ -7070,6 +7101,7 @@ impl ChatWidget {
                 self.on_thread_goal_cleared(notification.thread_id.as_str());
             }
             ServerNotification::TurnStarted(notification) => {
+                self.active_btw_turn = notification.turn.transient;
                 self.last_turn_id = Some(notification.turn.id);
                 self.last_non_retry_error = None;
                 if !matches!(replay_kind, Some(ReplayKind::ResumeInitialMessages)) {
@@ -7684,6 +7716,7 @@ impl ChatWidget {
             EventMsg::TurnStarted(event) => {
                 let turn_id = event.turn_id;
                 let model_context_window = event.model_context_window;
+                self.active_btw_turn = event.transient;
                 self.last_turn_id = Some(turn_id);
                 if !is_resume_initial_replay {
                     self.apply_turn_started_context_window(model_context_window);
@@ -8030,12 +8063,21 @@ impl ChatWidget {
             || !remote_image_urls.is_empty()
         {
             self.record_visible_user_turn_for_copy();
-            self.add_to_history(history_cell::new_user_prompt(
-                event.message,
-                event.text_elements,
-                event.local_images,
-                remote_image_urls,
-            ));
+            if self.active_btw_turn {
+                self.add_to_history(history_cell::new_btw_question(
+                    event.message,
+                    event.text_elements,
+                    event.local_images,
+                    remote_image_urls,
+                ));
+            } else {
+                self.add_to_history(history_cell::new_user_prompt(
+                    event.message,
+                    event.text_elements,
+                    event.local_images,
+                    remote_image_urls,
+                ));
+            }
         }
 
         // User messages reset separator state so the next agent response doesn't add a stray break.

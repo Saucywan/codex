@@ -476,6 +476,8 @@ impl App {
             || self.chat_widget.has_active_plan_stream()
             || trailing_run_start::<history_cell::AgentMessageCell>(&self.transcript_cells)
                 < self.transcript_cells.len()
+            || trailing_run_start::<history_cell::BtwAnswerStreamCell>(&self.transcript_cells)
+                < self.transcript_cells.len()
             || trailing_run_start::<history_cell::ProposedPlanStreamCell>(&self.transcript_cells)
                 < self.transcript_cells.len()
     }

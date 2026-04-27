@@ -916,6 +916,7 @@ impl ThreadHistoryBuilder {
             self.new_turn(Some(payload.turn_id.clone()))
                 .with_status(TurnStatus::InProgress)
                 .with_started_at(payload.started_at)
+                .with_transient(payload.transient)
                 .opened_explicitly(),
         );
     }
@@ -1002,6 +1003,7 @@ impl ThreadHistoryBuilder {
         });
         PendingTurn {
             id,
+            transient: false,
             items: Vec::new(),
             error: None,
             status: TurnStatus::Completed,
@@ -1123,6 +1125,7 @@ fn upsert_turn_item(items: &mut Vec<ThreadItem>, item: ThreadItem) {
 
 struct PendingTurn {
     id: String,
+    transient: bool,
     items: Vec<ThreadItem>,
     error: Option<TurnError>,
     status: TurnStatus,
@@ -1154,12 +1157,18 @@ impl PendingTurn {
         self.started_at = started_at;
         self
     }
+
+    fn with_transient(mut self, transient: bool) -> Self {
+        self.transient = transient;
+        self
+    }
 }
 
 impl From<PendingTurn> for Turn {
     fn from(value: PendingTurn) -> Self {
         Self {
             id: value.id,
+            transient: value.transient,
             items: value.items,
             error: value.error,
             status: value.status,
@@ -1174,6 +1183,7 @@ impl From<&PendingTurn> for Turn {
     fn from(value: &PendingTurn) -> Self {
         Self {
             id: value.id.clone(),
+            transient: value.transient,
             items: value.items.clone(),
             error: value.error.clone(),
             status: value.status.clone(),
@@ -1337,6 +1347,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "hello".into(),
@@ -1413,6 +1424,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             })),
             RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
                 message: "generate an image".into(),
@@ -1738,6 +1750,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "Start".into(),
@@ -1796,6 +1809,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "run tools".into(),
@@ -1904,6 +1918,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::McpToolCallEnd(McpToolCallEndEvent {
                 call_id: "mcp-1".into(),
@@ -1967,6 +1982,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "run dynamic tool".into(),
@@ -2030,6 +2046,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "run tools".into(),
@@ -2118,6 +2135,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "review this command".into(),
@@ -2197,6 +2215,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "run a subcommand".into(),
@@ -2258,6 +2277,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "first".into(),
@@ -2277,6 +2297,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "second".into(),
@@ -2349,6 +2370,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "first".into(),
@@ -2368,6 +2390,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "second".into(),
@@ -2435,6 +2458,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "apply patch".into(),
@@ -2499,6 +2523,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "apply patch".into(),
@@ -2562,6 +2587,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "first".into(),
@@ -2581,6 +2607,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "second".into(),
@@ -2628,6 +2655,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "first".into(),
@@ -2647,6 +2675,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "second".into(),
@@ -2687,6 +2716,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             })),
             RolloutItem::Compacted(CompactedItem {
                 message: String::new(),
@@ -2931,6 +2961,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "hello".into(),
@@ -2985,6 +3016,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             }),
             EventMsg::UserMessage(UserMessageEvent {
                 message: "hello".into(),
@@ -3042,6 +3074,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             })),
             RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
                 message: "hello".into(),
@@ -3089,6 +3122,7 @@ mod tests {
                 started_at: None,
                 model_context_window: None,
                 collaboration_mode_kind: Default::default(),
+                transient: false,
             })),
             RolloutItem::ResponseItem(codex_protocol::models::ResponseItem::Message {
                 id: Some("msg-1".into()),

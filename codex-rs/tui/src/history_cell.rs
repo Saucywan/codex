@@ -389,6 +389,49 @@ impl HistoryCell for UserHistoryCell {
 }
 
 #[derive(Debug)]
+pub(crate) struct BtwQuestionCell {
+    inner: UserHistoryCell,
+}
+
+impl BtwQuestionCell {
+    pub(crate) fn new(
+        message: String,
+        text_elements: Vec<TextElement>,
+        local_image_paths: Vec<PathBuf>,
+        remote_image_urls: Vec<String>,
+    ) -> Self {
+        Self {
+            inner: UserHistoryCell {
+                message,
+                text_elements,
+                local_image_paths,
+                remote_image_urls,
+            },
+        }
+    }
+}
+
+impl HistoryCell for BtwQuestionCell {
+    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        let mut lines = vec![Line::from(vec![
+            "BTW question".cyan().bold(),
+            " one-off".dim(),
+        ])];
+        lines.extend(self.inner.display_lines(width));
+        lines
+    }
+}
+
+pub(crate) fn new_btw_question(
+    message: String,
+    text_elements: Vec<TextElement>,
+    local_image_paths: Vec<PathBuf>,
+    remote_image_urls: Vec<String>,
+) -> BtwQuestionCell {
+    BtwQuestionCell::new(message, text_elements, local_image_paths, remote_image_urls)
+}
+
+#[derive(Debug)]
 pub(crate) struct ReasoningSummaryCell {
     _header: String,
     content: String,
@@ -487,6 +530,44 @@ impl HistoryCell for AgentMessageCell {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct BtwAnswerStreamCell {
+    lines: Vec<Line<'static>>,
+    is_first_line: bool,
+}
+
+impl BtwAnswerStreamCell {
+    pub(crate) fn new(lines: Vec<Line<'static>>, is_first_line: bool) -> Self {
+        Self {
+            lines,
+            is_first_line,
+        }
+    }
+}
+
+impl HistoryCell for BtwAnswerStreamCell {
+    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        let mut out = Vec::new();
+        if self.is_first_line {
+            out.push(Line::from(vec![
+                "BTW answer".cyan().bold(),
+                " one-off".dim(),
+            ]));
+        }
+        out.extend(adaptive_wrap_lines(
+            &self.lines,
+            RtOptions::new(width as usize)
+                .initial_indent("  ".into())
+                .subsequent_indent("  ".into()),
+        ));
+        out
+    }
+
+    fn is_stream_continuation(&self) -> bool {
+        !self.is_first_line
+    }
+}
+
 /// A consolidated agent message cell that stores raw markdown source and re-renders from it.
 ///
 /// After a stream finalizes, the `ConsolidateAgentMessage` handler in `App`
@@ -535,6 +616,46 @@ impl HistoryCell for AgentMarkdownCell {
             &mut lines,
         );
         prefix_lines(lines, "• ".dim(), "  ".into())
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct BtwAnswerMarkdownCell {
+    markdown_source: String,
+    cwd: PathBuf,
+}
+
+impl BtwAnswerMarkdownCell {
+    pub(crate) fn new(markdown_source: String, cwd: &Path) -> Self {
+        Self {
+            markdown_source,
+            cwd: cwd.to_path_buf(),
+        }
+    }
+}
+
+impl HistoryCell for BtwAnswerMarkdownCell {
+    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        let mut out = vec![Line::from(vec![
+            "BTW answer".cyan().bold(),
+            " one-off".dim(),
+        ])];
+        let Some(wrap_width) =
+            crate::width::usable_content_width_u16(width, /*reserved_cols*/ 2)
+        else {
+            out.push(Line::default());
+            return out;
+        };
+
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        crate::markdown::append_markdown(
+            &self.markdown_source,
+            Some(wrap_width),
+            Some(self.cwd.as_path()),
+            &mut lines,
+        );
+        out.extend(prefix_lines(lines, "  ".into(), "  ".into()));
+        out
     }
 }
 
@@ -5020,6 +5141,41 @@ mod tests {
 
         let lines = render_lines(&cell.display_lines(/*width*/ 2));
         assert_eq!(lines, vec!["• ".to_string()]);
+    }
+
+    #[test]
+    fn btw_question_cell_renders_labeled_field() {
+        let cell = new_btw_question(
+            "what changed?".to_string(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        );
+        let rendered = render_lines(&cell.display_lines(/*width*/ 80));
+
+        assert_eq!(
+            rendered.first().map(String::as_str),
+            Some("BTW question one-off")
+        );
+        assert!(
+            rendered.iter().any(|line| line.contains("what changed?")),
+            "question body should be rendered in its own field: {rendered:?}",
+        );
+    }
+
+    #[test]
+    fn btw_answer_markdown_cell_renders_labeled_field() {
+        let cell = BtwAnswerMarkdownCell::new("answer body".to_string(), &test_cwd());
+        let rendered = render_lines(&cell.display_lines(/*width*/ 80));
+
+        assert_eq!(
+            rendered.first().map(String::as_str),
+            Some("BTW answer one-off")
+        );
+        assert!(
+            rendered.iter().any(|line| line.contains("answer body")),
+            "answer body should be rendered in its own field: {rendered:?}",
+        );
     }
 
     #[test]

@@ -722,6 +722,7 @@ async fn replayed_retryable_app_server_error_keeps_turn_running() {
                 started_at: Some(0),
                 completed_at: None,
                 duration_ms: None,
+                transient: false,
             },
         }),
         Some(ReplayKind::ThreadSnapshot),
@@ -877,6 +878,7 @@ async fn live_reasoning_summary_is_not_rendered_twice_when_item_completes() {
                 started_at: Some(0),
                 completed_at: None,
                 duration_ms: None,
+                transient: false,
             },
         }),
         /*replay_kind*/ None,
@@ -925,6 +927,7 @@ async fn replayed_turn_started_does_not_mark_task_running() {
         started_at: None,
         model_context_window: None,
         collaboration_mode_kind: ModeKind::Default,
+        transient: false,
     })]);
 
     assert!(!chat.bottom_pane.is_task_running());
@@ -942,6 +945,7 @@ async fn thread_snapshot_replayed_turn_started_marks_task_running() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -967,6 +971,7 @@ async fn replayed_in_progress_turn_marks_task_running() {
             started_at: None,
             completed_at: None,
             duration_ms: None,
+            transient: false,
         }],
         ReplayKind::ResumeInitialMessages,
     );
@@ -1012,6 +1017,7 @@ async fn thread_snapshot_replayed_stream_recovery_restores_previous_status_heade
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     drain_insert_history(&mut rx);
@@ -1053,6 +1059,7 @@ async fn resume_replay_interrupted_reconnect_does_not_leave_stale_working_state(
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
         EventMsg::StreamError(StreamErrorEvent {
             message: "Reconnecting... 1/5".to_string(),
@@ -1085,6 +1092,7 @@ async fn replayed_interrupted_reconnect_footer_row_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
         EventMsg::StreamError(StreamErrorEvent {
             message: "Reconnecting... 2/5".to_string(),
@@ -1111,6 +1119,7 @@ async fn stream_recovery_restores_previous_status_header() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     drain_insert_history(&mut rx);

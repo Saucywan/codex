@@ -640,6 +640,7 @@ async fn unified_exec_wait_after_final_agent_message_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -676,6 +677,7 @@ async fn unified_exec_wait_before_streamed_agent_message_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1027,6 +1029,7 @@ async fn bang_shell_enter_while_task_running_submits_run_user_shell_command() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 
@@ -1052,6 +1055,7 @@ async fn user_message_during_user_shell_command_is_queued_not_steered() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
     let begin = begin_exec_with_source(
@@ -1375,6 +1379,7 @@ async fn interrupt_preserves_unified_exec_wait_streak_snapshot() {
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::Default,
+            transient: false,
         }),
     });
 

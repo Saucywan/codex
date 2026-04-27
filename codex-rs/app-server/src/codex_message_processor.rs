@@ -558,6 +558,21 @@ enum RefreshTokenRequestOutcome {
     FailedPermanently,
 }
 
+fn parse_btw_command_text(text: &str) -> Option<Result<String, String>> {
+    let trimmed = text.trim_start();
+    let rest = trimmed.strip_prefix("/btw")?;
+    if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+
+    let question = rest.trim();
+    if question.is_empty() {
+        return Some(Err("Usage: /btw <question>".to_string()));
+    }
+
+    Some(Ok(question.to_string()))
+}
+
 struct UnloadingState {
     delay: Duration,
     has_subscribers_rx: watch::Receiver<bool>,
@@ -6345,6 +6360,27 @@ impl CodexMessageProcessor {
         Ok(())
     }
 
+    fn extract_btw_command_from_input(items: &mut [V2UserInput]) -> Result<bool, String> {
+        for item in items.iter_mut() {
+            let V2UserInput::Text {
+                text,
+                text_elements,
+            } = item
+            else {
+                continue;
+            };
+
+            let Some(question) = parse_btw_command_text(text.as_str()) else {
+                return Ok(false);
+            };
+            let question = question?;
+            *text = question;
+            text_elements.clear();
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     async fn send_internal_error(&self, request_id: ConnectionRequestId, message: String) {
         let error = JSONRPCErrorError {
             code: INTERNAL_ERROR_CODE,
@@ -7082,7 +7118,7 @@ impl CodexMessageProcessor {
     async fn turn_start(
         &self,
         request_id: ConnectionRequestId,
-        params: TurnStartParams,
+        mut params: TurnStartParams,
         app_server_client_name: Option<String>,
         app_server_client_version: Option<String>,
     ) {
@@ -7141,7 +7177,14 @@ impl CodexMessageProcessor {
             return;
         }
 
-        let transient = params.transient.unwrap_or(false);
+        let transient_command = match Self::extract_btw_command_from_input(&mut params.input) {
+            Ok(transient_command) => transient_command,
+            Err(message) => {
+                self.send_invalid_request_error(request_id, message).await;
+                return;
+            }
+        };
+        let transient = params.transient.unwrap_or(false) || transient_command;
 
         // Map v2 input items to core input items.
         let mapped_items: Vec<CoreInputItem> = params
@@ -7283,6 +7326,7 @@ impl CodexMessageProcessor {
                     .await;
                 let turn = Turn {
                     id: turn_id.clone(),
+                    transient,
                     items: vec![],
                     error: None,
                     status: TurnStatus::InProgress,
@@ -7738,6 +7782,7 @@ impl CodexMessageProcessor {
 
         Turn {
             id: turn_id,
+            transient: false,
             items,
             error: None,
             status: TurnStatus::InProgress,
@@ -11504,6 +11549,7 @@ mod tests {
                     started_at: None,
                     model_context_window: None,
                     collaboration_mode_kind: Default::default(),
+                    transient: false,
                 }),
             );
         }

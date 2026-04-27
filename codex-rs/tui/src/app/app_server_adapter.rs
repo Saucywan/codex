@@ -543,6 +543,7 @@ fn server_notification_thread_events(
                     started_at: notification.turn.started_at,
                     model_context_window: None,
                     collaboration_mode_kind: ModeKind::default(),
+                    transient: false,
                 }),
             }],
         )),
@@ -730,6 +731,7 @@ fn turn_snapshot_events(
             started_at: None,
             model_context_window: None,
             collaboration_mode_kind: ModeKind::default(),
+            transient: false,
         }),
     }];
 
@@ -1171,6 +1173,7 @@ mod tests {
                     started_at: None,
                     completed_at: Some(0),
                     duration_ms: None,
+                    transient: false,
                 },
             }),
         )
@@ -1357,6 +1360,7 @@ mod tests {
                 started_at: None,
                 completed_at: None,
                 duration_ms: None,
+                transient: false,
             }],
         };
 
@@ -1391,6 +1395,7 @@ mod tests {
                     started_at: None,
                     completed_at: Some(0),
                     duration_ms: None,
+                    transient: false,
                 },
             }),
         )
@@ -1430,6 +1435,7 @@ mod tests {
                     started_at: None,
                     completed_at: Some(0),
                     duration_ms: None,
+                    transient: false,
                 },
             }),
         )
@@ -1535,6 +1541,7 @@ mod tests {
                         started_at: None,
                         completed_at: None,
                         duration_ms: None,
+                        transient: false,
                     },
                     Turn {
                         id: "turn-interrupted".to_string(),
@@ -1544,6 +1551,7 @@ mod tests {
                         started_at: None,
                         completed_at: None,
                         duration_ms: None,
+                        transient: false,
                     },
                     Turn {
                         id: "turn-failed".to_string(),
@@ -1557,6 +1565,7 @@ mod tests {
                         started_at: None,
                         completed_at: None,
                         duration_ms: None,
+                        transient: false,
                     },
                 ],
             },
@@ -1622,6 +1631,7 @@ mod tests {
                 started_at: None,
                 completed_at: None,
                 duration_ms: None,
+                transient: false,
             },
             /*show_raw_agent_reasoning*/ false,
         );
@@ -1668,6 +1678,7 @@ mod tests {
                 started_at: None,
                 completed_at: None,
                 duration_ms: None,
+                transient: false,
             },
             /*show_raw_agent_reasoning*/ true,
         );

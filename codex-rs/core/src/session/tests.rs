@@ -1704,6 +1704,7 @@ async fn record_initial_history_forked_hydrates_previous_turn_settings() {
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(
@@ -1898,6 +1899,7 @@ async fn thread_rollback_recomputes_previous_turn_settings_and_reference_context
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(
@@ -1924,6 +1926,7 @@ async fn thread_rollback_recomputes_previous_turn_settings_and_reference_context
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(
@@ -2007,6 +2010,7 @@ async fn thread_rollback_restores_cleared_reference_context_item_after_compactio
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
@@ -2031,6 +2035,7 @@ async fn thread_rollback_restores_cleared_reference_context_item_after_compactio
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::Compacted(CompactedItem {
@@ -2050,6 +2055,7 @@ async fn thread_rollback_restores_cleared_reference_context_item_after_compactio
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
@@ -2104,6 +2110,7 @@ async fn thread_rollback_persists_marker_and_replays_cumulatively() {
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
@@ -2128,6 +2135,7 @@ async fn thread_rollback_persists_marker_and_replays_cumulatively() {
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {
@@ -2152,6 +2160,7 @@ async fn thread_rollback_persists_marker_and_replays_cumulatively() {
                 started_at: None,
                 model_context_window: Some(128_000),
                 collaboration_mode_kind: ModeKind::Default,
+                transient: false,
             },
         )),
         RolloutItem::EventMsg(EventMsg::UserMessage(UserMessageEvent {

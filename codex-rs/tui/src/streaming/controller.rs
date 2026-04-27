@@ -219,6 +219,13 @@ impl StreamCore {
 pub(crate) struct StreamController {
     core: StreamCore,
     header_emitted: bool,
+    display_kind: StreamDisplayKind,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum StreamDisplayKind {
+    Agent,
+    BtwAnswer,
 }
 
 impl StreamController {
@@ -231,6 +238,15 @@ impl StreamController {
         Self {
             core: StreamCore::new(width, cwd),
             header_emitted: false,
+            display_kind: StreamDisplayKind::Agent,
+        }
+    }
+
+    pub(crate) fn new_btw_answer(width: Option<usize>, cwd: &Path) -> Self {
+        Self {
+            core: StreamCore::new(width, cwd),
+            header_emitted: false,
+            display_kind: StreamDisplayKind::BtwAnswer,
         }
     }
 
@@ -293,11 +309,17 @@ impl StreamController {
         if lines.is_empty() {
             return None;
         }
-        Some(Box::new(history_cell::AgentMessageCell::new(lines, {
-            let header_emitted = self.header_emitted;
-            self.header_emitted = true;
-            !header_emitted
-        })))
+        let header_emitted = self.header_emitted;
+        self.header_emitted = true;
+        let is_first_line = !header_emitted;
+        Some(match self.display_kind {
+            StreamDisplayKind::Agent => {
+                Box::new(history_cell::AgentMessageCell::new(lines, is_first_line))
+            }
+            StreamDisplayKind::BtwAnswer => {
+                Box::new(history_cell::BtwAnswerStreamCell::new(lines, is_first_line))
+            }
+        })
     }
 }
 
