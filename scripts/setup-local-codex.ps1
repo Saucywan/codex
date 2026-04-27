@@ -55,14 +55,33 @@ function Quote-Single([string]$Value) {
     $Value -replace "'", "''"
 }
 
+function Get-InstalledCodexExePath([string]$SourceExe, [string]$DestinationDir) {
+    $sourceItem = Get-Item -LiteralPath $SourceExe
+    $stamp = $sourceItem.LastWriteTimeUtc.ToString("yyyyMMddHHmmss")
+    Join-Path $DestinationDir "codex-local-$stamp-$($sourceItem.Length).exe"
+}
+
+function Install-CodexBinary([string]$SourceExe, [string]$DestinationDir) {
+    $target = Get-InstalledCodexExePath $SourceExe $DestinationDir
+    if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+        Copy-Item -LiteralPath $SourceExe -Destination $target
+    }
+    $target
+}
+
 $repoRoot = Get-RepoRoot
 $shimDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)
+$codexExeProvided = -not [string]::IsNullOrWhiteSpace($CodexExe)
 
 if ($Uninstall) {
     Remove-UserPathLocalCodex $shimDir
     Remove-Item -LiteralPath (Join-Path $shimDir "codex.ps1") -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $shimDir "codex.cmd") -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $shimDir "codex") -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $shimDir -PathType Container) {
+        Get-ChildItem -LiteralPath $shimDir -Filter "codex-local-*.exe" -File |
+            Remove-Item -Force -ErrorAction SilentlyContinue
+    }
     Write-Host "Removed local Codex shim from $shimDir"
     Write-Host "Open a new terminal for PATH changes to take effect everywhere."
     exit 0
@@ -75,9 +94,21 @@ if ([string]::IsNullOrWhiteSpace($CodexExe)) {
 if ($Build) {
     Push-Location (Join-Path $repoRoot "codex-rs")
     try {
+        $buildStartedAt = Get-Date
         & cargo build -p codex-cli --release
         if ($LASTEXITCODE -ne 0) {
-            throw "cargo build failed with exit code $LASTEXITCODE"
+            $depsExe = Join-Path $repoRoot "codex-rs\target\release\deps\codex.exe"
+            if (-not $codexExeProvided -and (Test-Path -LiteralPath $depsExe -PathType Leaf)) {
+                $depsItem = Get-Item -LiteralPath $depsExe
+                if ($depsItem.LastWriteTime -ge $buildStartedAt) {
+                    Write-Warning "cargo build could not replace target\release\codex.exe; using the freshly built release\deps binary instead."
+                    $CodexExe = $depsItem.FullName
+                } else {
+                    throw "cargo build failed with exit code $LASTEXITCODE"
+                }
+            } else {
+                throw "cargo build failed with exit code $LASTEXITCODE"
+            }
         }
     }
     finally {
@@ -91,11 +122,14 @@ if (-not (Test-Path -LiteralPath $CodexExe -PathType Leaf)) {
 
 $codexExePath = (Resolve-Path -LiteralPath $CodexExe).Path
 New-Item -ItemType Directory -Force -Path $shimDir | Out-Null
+$sourceCodexExePath = $codexExePath
+$codexExePath = Install-CodexBinary $codexExePath $shimDir
 
 $ps1Exe = Quote-Single $codexExePath
 $ps1Shim = @"
 #!/usr/bin/env pwsh
 `$exe = '$ps1Exe'
+`$env:CODEX_DISABLE_ANNOUNCEMENT_TIPS = '1'
 if (`$MyInvocation.ExpectingInput) {
     `$input | & `$exe @args
 } else {
@@ -107,6 +141,7 @@ Set-Content -LiteralPath (Join-Path $shimDir "codex.ps1") -Value $ps1Shim -Encod
 
 $cmdShim = @"
 @echo off
+set CODEX_DISABLE_ANNOUNCEMENT_TIPS=1
 "$codexExePath" %*
 exit /b %ERRORLEVEL%
 "@
@@ -116,6 +151,7 @@ $shExe = ($codexExePath -replace '\\', '/')
 $shExe = Quote-Single $shExe
 $shShim = @"
 #!/usr/bin/env sh
+export CODEX_DISABLE_ANNOUNCEMENT_TIPS=1
 exec '$shExe' "`$@"
 "@
 Set-Content -LiteralPath (Join-Path $shimDir "codex") -Value $shShim -Encoding ASCII
@@ -125,6 +161,7 @@ if (-not $NoPathUpdate) {
 }
 
 Write-Host "Local Codex shim installed at $shimDir"
+Write-Host "Source binary: $sourceCodexExePath"
 Write-Host "Shim target: $codexExePath"
 if ($NoPathUpdate) {
     Write-Host "PATH was not changed because -NoPathUpdate was set."

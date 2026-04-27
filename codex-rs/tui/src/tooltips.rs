@@ -133,15 +133,22 @@ pub(crate) mod announcement {
     use std::time::Duration;
 
     static ANNOUNCEMENT_TIP: OnceLock<Option<String>> = OnceLock::new();
+    const DISABLE_ANNOUNCEMENT_TIPS_ENV_VAR: &str = "CODEX_DISABLE_ANNOUNCEMENT_TIPS";
     const CURRENT_OS: TargetOs = TargetOs::current();
 
     /// Prewarm the cache of the announcement tip.
     pub(crate) fn prewarm() {
+        if announcement_tips_disabled_from_env() {
+            return;
+        }
         let _ = thread::spawn(|| ANNOUNCEMENT_TIP.get_or_init(init_announcement_tip_in_thread));
     }
 
     /// Fetch the announcement tip, return None if the prewarm is not done yet.
     pub(crate) fn fetch_announcement_tip(plan: Option<PlanType>) -> Option<String> {
+        if announcement_tips_disabled_from_env() {
+            return None;
+        }
         ANNOUNCEMENT_TIP
             .get()
             .cloned()
@@ -218,6 +225,20 @@ pub(crate) mod announcement {
             .send()
             .ok()?;
         response.error_for_status().ok()?.text().ok()
+    }
+
+    fn announcement_tips_disabled_from_env() -> bool {
+        std::env::var(DISABLE_ANNOUNCEMENT_TIPS_ENV_VAR)
+            .ok()
+            .as_deref()
+            .is_some_and(announcement_tips_disabled)
+    }
+
+    pub(super) fn announcement_tips_disabled(value: &str) -> bool {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
     }
 
     pub(crate) fn parse_announcement_tip_toml(
@@ -445,6 +466,17 @@ from_date = "2000-01-01"
         "#;
 
         assert_eq!(None, parse_announcement_tip_toml(toml, /*plan*/ None));
+    }
+
+    #[test]
+    fn announcement_tip_disable_env_value_accepts_truthy_values() {
+        for value in ["1", "true", "TRUE", " yes ", "On"] {
+            assert!(announcement::announcement_tips_disabled(value));
+        }
+
+        for value in ["", "0", "false", "no", "off", "anything else"] {
+            assert!(!announcement::announcement_tips_disabled(value));
+        }
     }
 
     #[test]
