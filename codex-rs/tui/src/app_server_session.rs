@@ -544,6 +544,7 @@ impl AppServerSession {
         collaboration_mode: Option<codex_protocol::config_types::CollaborationMode>,
         personality: Option<codex_protocol::config_types::Personality>,
         output_schema: Option<serde_json::Value>,
+        transient: bool,
     ) -> Result<TurnStartResponse> {
         let request_id = self.next_request_id();
         let (sandbox_policy, permission_profile) = turn_start_permission_overrides(
@@ -571,6 +572,7 @@ impl AppServerSession {
                     personality,
                     output_schema,
                     collaboration_mode,
+                    transient: transient.then_some(true),
                 },
             })
             .await

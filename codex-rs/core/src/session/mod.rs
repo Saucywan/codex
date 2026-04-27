@@ -1252,6 +1252,39 @@ impl Session {
         state.set_previous_turn_settings(previous_turn_settings);
     }
 
+    pub(crate) async fn snapshot_transient_turn_state(
+        &self,
+    ) -> crate::state::TransientTurnStateSnapshot {
+        let state = self.state.lock().await;
+        state.snapshot_transient_turn_state()
+    }
+
+    pub(crate) async fn restore_transient_turn_state(
+        &self,
+        snapshot: crate::state::TransientTurnStateSnapshot,
+        transient_cwd: &AbsolutePathBuf,
+    ) {
+        let restored_config = {
+            let mut state = self.state.lock().await;
+            state.restore_transient_turn_state(snapshot)
+        };
+
+        self.maybe_refresh_shell_snapshot_for_cwd(
+            transient_cwd,
+            &restored_config.cwd,
+            &restored_config.codex_home,
+            &restored_config.session_source,
+        );
+
+        {
+            let mcp_connection_manager = self.services.mcp_connection_manager.read().await;
+            mcp_connection_manager.set_approval_policy(&restored_config.approval_policy);
+            mcp_connection_manager.set_permission_profile(restored_config.permission_profile());
+        }
+        self.refresh_managed_network_proxy_for_current_permission_profile()
+            .await;
+    }
+
     fn maybe_refresh_shell_snapshot_for_cwd(
         &self,
         previous_cwd: &AbsolutePathBuf,
@@ -1426,6 +1459,7 @@ impl Session {
     }
 
     /// Persist the event to rollout and send it to clients.
+    /// Transient turns are delivered live without rollout persistence.
     pub(crate) async fn send_event(&self, turn_context: &TurnContext, msg: EventMsg) {
         let legacy_source = msg.clone();
         self.services
@@ -1438,7 +1472,11 @@ impl Session {
             id: turn_context.sub_id.clone(),
             msg,
         };
-        self.send_event_raw(event).await;
+        if turn_context.transient {
+            self.send_event_raw_without_persist(event).await;
+        } else {
+            self.send_event_raw(event).await;
+        }
         self.maybe_notify_parent_of_terminal_turn(turn_context, &legacy_source)
             .await;
         self.maybe_mirror_event_text_to_realtime(&legacy_source)
@@ -1452,7 +1490,11 @@ impl Session {
                 id: turn_context.sub_id.clone(),
                 msg: legacy,
             };
-            self.send_event_raw(legacy_event).await;
+            if turn_context.transient {
+                self.send_event_raw_without_persist(legacy_event).await;
+            } else {
+                self.send_event_raw(legacy_event).await;
+            }
         }
     }
 
@@ -1578,6 +1620,13 @@ impl Session {
         // Persist the event into rollout storage (the store filters as needed).
         let rollout_items = vec![RolloutItem::EventMsg(event.msg.clone())];
         self.persist_rollout_items(&rollout_items).await;
+        self.services
+            .rollout_thread_trace
+            .record_protocol_event(&event.msg);
+        self.deliver_event_raw(event).await;
+    }
+
+    async fn send_event_raw_without_persist(&self, event: Event) {
         self.services
             .rollout_thread_trace
             .record_protocol_event(&event.msg);
@@ -2340,7 +2389,9 @@ impl Session {
         items: &[ResponseItem],
     ) {
         self.record_into_history(items, turn_context).await;
-        self.persist_rollout_response_items(items).await;
+        if !turn_context.transient {
+            self.persist_rollout_response_items(items).await;
+        }
         self.send_raw_response_items(turn_context, items).await;
     }
 
@@ -2737,10 +2788,13 @@ impl Session {
             self.record_conversation_items(turn_context, &context_items)
                 .await;
         }
-        // Persist one `TurnContextItem` per real user turn so resume/lazy replay can recover the
-        // latest durable baseline even when this turn emitted no model-visible context diffs.
-        self.persist_rollout_items(&[RolloutItem::TurnContext(turn_context_item.clone())])
-            .await;
+        if !turn_context.transient {
+            // Persist one `TurnContextItem` per real user turn so resume/lazy replay can recover
+            // the latest durable baseline even when this turn emitted no model-visible context
+            // diffs.
+            self.persist_rollout_items(&[RolloutItem::TurnContext(turn_context_item.clone())])
+                .await;
+        }
 
         // Advance the in-memory diff baseline even when this turn emitted no model-visible
         // context items. This keeps later runtime diffing aligned with the current turn state.

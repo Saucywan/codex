@@ -127,6 +127,92 @@ pub(super) async fn user_input_or_turn_inner(
     op: Op,
     mirror_user_text_to_realtime: Option<()>,
 ) {
+    let transient = matches!(
+        &op,
+        Op::TransientUserInput { .. }
+            | Op::TransientUserInputWithTurnContext { .. }
+            | Op::TransientUserTurn { .. }
+    );
+    let op = match op {
+        Op::TransientUserInput {
+            items,
+            environments,
+            final_output_json_schema,
+            responsesapi_client_metadata,
+        } => Op::UserInput {
+            items,
+            environments,
+            final_output_json_schema,
+            responsesapi_client_metadata,
+        },
+        Op::TransientUserInputWithTurnContext {
+            items,
+            environments,
+            final_output_json_schema,
+            responsesapi_client_metadata,
+            cwd,
+            approval_policy,
+            approvals_reviewer,
+            sandbox_policy,
+            permission_profile,
+            windows_sandbox_level,
+            model,
+            effort,
+            summary,
+            service_tier,
+            collaboration_mode,
+            personality,
+        } => Op::UserInputWithTurnContext {
+            items,
+            environments,
+            final_output_json_schema,
+            responsesapi_client_metadata,
+            cwd,
+            approval_policy,
+            approvals_reviewer,
+            sandbox_policy,
+            permission_profile,
+            windows_sandbox_level,
+            model,
+            effort,
+            summary,
+            service_tier,
+            collaboration_mode,
+            personality,
+        },
+        Op::TransientUserTurn {
+            items,
+            cwd,
+            approval_policy,
+            approvals_reviewer,
+            sandbox_policy,
+            permission_profile,
+            model,
+            effort,
+            summary,
+            service_tier,
+            final_output_json_schema,
+            collaboration_mode,
+            personality,
+            environments,
+        } => Op::UserTurn {
+            items,
+            cwd,
+            approval_policy,
+            approvals_reviewer,
+            sandbox_policy,
+            permission_profile,
+            model,
+            effort,
+            summary,
+            service_tier,
+            final_output_json_schema,
+            collaboration_mode,
+            personality,
+            environments,
+        },
+        op => op,
+    };
     let (items, updates, responsesapi_client_metadata) = match op {
         Op::UserTurn {
             cwd,
@@ -242,49 +328,87 @@ pub(super) async fn user_input_or_turn_inner(
         _ => unreachable!(),
     };
 
-    let Ok(current_context) = sess.new_turn_with_sub_id(sub_id.clone(), updates).await else {
-        // new_turn_with_sub_id already emits the error event.
+    if transient && sess.active_turn.lock().await.is_some() {
+        sess.send_event_raw(Event {
+            id: sub_id,
+            msg: EventMsg::Error(ErrorEvent {
+                message: "transient turns cannot start while another turn is in progress"
+                    .to_string(),
+                codex_error_info: Some(CodexErrorInfo::BadRequest),
+            }),
+        })
+        .await;
+        return;
+    }
+
+    let turn_context_result = if transient {
+        sess.new_transient_turn_with_sub_id(sub_id.clone(), updates)
+            .await
+    } else {
+        sess.new_turn_with_sub_id(sub_id.clone(), updates).await
+    };
+    let Ok(current_context) = turn_context_result else {
+        // new_turn_with_sub_id/new_transient_turn_with_sub_id already emit the error event.
         return;
     };
     sess.maybe_emit_unknown_model_warning_for_turn(current_context.as_ref())
         .await;
-    let accepted_items = match sess
-        .steer_input(
-            items.clone(),
-            /*expected_turn_id*/ None,
-            responsesapi_client_metadata.clone(),
+    let accepted_items = if transient {
+        if let Some(responsesapi_client_metadata) = responsesapi_client_metadata {
+            current_context
+                .turn_metadata_state
+                .set_responsesapi_client_metadata(responsesapi_client_metadata);
+        }
+        current_context.session_telemetry.user_prompt(&items);
+        sess.refresh_mcp_servers_if_requested(&current_context)
+            .await;
+        let accepted_items = items.clone();
+        sess.spawn_task(
+            Arc::clone(&current_context),
+            items,
+            crate::tasks::RegularTask::new(),
         )
-        .await
-    {
-        Ok(_) => {
-            current_context.session_telemetry.user_prompt(&items);
-            Some(items)
-        }
-        Err(SteerInputError::NoActiveTurn(items)) => {
-            if let Some(responsesapi_client_metadata) = responsesapi_client_metadata {
-                current_context
-                    .turn_metadata_state
-                    .set_responsesapi_client_metadata(responsesapi_client_metadata);
-            }
-            current_context.session_telemetry.user_prompt(&items);
-            sess.refresh_mcp_servers_if_requested(&current_context)
-                .await;
-            let accepted_items = items.clone();
-            sess.spawn_task(
-                Arc::clone(&current_context),
-                items,
-                crate::tasks::RegularTask::new(),
+        .await;
+        Some(accepted_items)
+    } else {
+        match sess
+            .steer_input(
+                items.clone(),
+                /*expected_turn_id*/ None,
+                responsesapi_client_metadata.clone(),
             )
-            .await;
-            Some(accepted_items)
-        }
-        Err(err) => {
-            sess.send_event_raw(Event {
-                id: sub_id,
-                msg: EventMsg::Error(err.to_error_event()),
-            })
-            .await;
-            None
+            .await
+        {
+            Ok(_) => {
+                current_context.session_telemetry.user_prompt(&items);
+                Some(items)
+            }
+            Err(SteerInputError::NoActiveTurn(items)) => {
+                if let Some(responsesapi_client_metadata) = responsesapi_client_metadata {
+                    current_context
+                        .turn_metadata_state
+                        .set_responsesapi_client_metadata(responsesapi_client_metadata);
+                }
+                current_context.session_telemetry.user_prompt(&items);
+                sess.refresh_mcp_servers_if_requested(&current_context)
+                    .await;
+                let accepted_items = items.clone();
+                sess.spawn_task(
+                    Arc::clone(&current_context),
+                    items,
+                    crate::tasks::RegularTask::new(),
+                )
+                .await;
+                Some(accepted_items)
+            }
+            Err(err) => {
+                sess.send_event_raw(Event {
+                    id: sub_id,
+                    msg: EventMsg::Error(err.to_error_event()),
+                })
+                .await;
+                None
+            }
         }
     };
     if let (Some(items), Some(())) = (accepted_items, mirror_user_text_to_realtime) {
@@ -1113,8 +1237,11 @@ pub(super) async fn submission_loop(
                     false
                 }
                 Op::UserInput { .. }
+                | Op::TransientUserInput { .. }
                 | Op::UserInputWithTurnContext { .. }
-                | Op::UserTurn { .. } => {
+                | Op::TransientUserInputWithTurnContext { .. }
+                | Op::UserTurn { .. }
+                | Op::TransientUserTurn { .. } => {
                     user_input_or_turn(&sess, sub.id.clone(), sub.op).await;
                     false
                 }

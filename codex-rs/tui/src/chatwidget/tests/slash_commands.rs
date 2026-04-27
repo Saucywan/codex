@@ -179,6 +179,30 @@ async fn queued_slash_review_with_args_restores_for_edit() {
 }
 
 #[tokio::test]
+async fn slash_btw_with_args_submits_transient_turn_without_message_history() {
+    let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.thread_id = Some(ThreadId::new());
+
+    chat.dispatch_command_with_args(
+        SlashCommand::Btw,
+        "summarize the work so far".to_string(),
+        Vec::new(),
+    );
+
+    match op_rx.try_recv() {
+        Ok(Op::TransientUserTurn { items, .. }) => assert_eq!(
+            items,
+            vec![UserInput::Text {
+                text: "summarize the work so far".to_string(),
+                text_elements: Vec::new(),
+            }]
+        ),
+        other => panic!("expected /btw to submit a transient turn, got {other:?}"),
+    }
+    assert_matches!(op_rx.try_recv(), Err(TryRecvError::Empty));
+}
+
+#[tokio::test]
 async fn queued_bang_shell_dispatches_after_active_turn() {
     let (mut chat, _rx, mut op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
     chat.thread_id = Some(ThreadId::new());

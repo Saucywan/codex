@@ -48,6 +48,7 @@ impl TurnEnvironment {
 #[derive(Debug)]
 pub(crate) struct TurnContext {
     pub(crate) sub_id: String,
+    pub(crate) transient: bool,
     pub(crate) trace_id: Option<String>,
     pub(crate) realtime_active: bool,
     pub(crate) config: Arc<Config>,
@@ -206,6 +207,7 @@ impl TurnContext {
 
         Self {
             sub_id: self.sub_id.clone(),
+            transient: self.transient,
             trace_id: self.trace_id.clone(),
             realtime_active: self.realtime_active,
             config: Arc::new(config),
@@ -427,6 +429,7 @@ impl Session {
         sub_id: String,
         skills_outcome: Arc<SkillLoadOutcome>,
         goal_tools_supported: bool,
+        transient: bool,
     ) -> TurnContext {
         let reasoning_effort = session_configuration.collaboration_mode.reasoning_effort();
         let reasoning_summary = session_configuration
@@ -491,6 +494,7 @@ impl Session {
         let (current_date, timezone) = local_time_context();
         TurnContext {
             sub_id,
+            transient,
             trace_id: current_span_trace_id(),
             realtime_active: false,
             config: per_turn_config.clone(),
@@ -539,6 +543,25 @@ impl Session {
         sub_id: String,
         updates: SessionSettingsUpdate,
     ) -> CodexResult<Arc<TurnContext>> {
+        self.new_turn_with_sub_id_inner(sub_id, updates, /*transient*/ false)
+            .await
+    }
+
+    pub(crate) async fn new_transient_turn_with_sub_id(
+        &self,
+        sub_id: String,
+        updates: SessionSettingsUpdate,
+    ) -> CodexResult<Arc<TurnContext>> {
+        self.new_turn_with_sub_id_inner(sub_id, updates, /*transient*/ true)
+            .await
+    }
+
+    async fn new_turn_with_sub_id_inner(
+        &self,
+        sub_id: String,
+        updates: SessionSettingsUpdate,
+        transient: bool,
+    ) -> CodexResult<Arc<TurnContext>> {
         let update_result: CodexResult<_> = {
             let mut state = self.state.lock().await;
             match state.session_configuration.clone().apply(&updates) {
@@ -557,7 +580,9 @@ impl Session {
                         previous_permission_profile != next_permission_profile;
                     let codex_home = next.codex_home.clone();
                     let session_source = next.session_source.clone();
-                    state.session_configuration = next.clone();
+                    if !transient {
+                        state.session_configuration = next.clone();
+                    }
                     Ok((
                         next,
                         turn_environments,
@@ -612,6 +637,7 @@ impl Session {
                 session_configuration,
                 updates.final_output_json_schema,
                 turn_environments,
+                transient,
             )
             .await)
     }
@@ -649,6 +675,7 @@ impl Session {
         session_configuration: SessionConfiguration,
         final_output_json_schema: Option<Option<Value>>,
         turn_environments: Vec<TurnEnvironment>,
+        transient: bool,
     ) -> Arc<TurnContext> {
         let primary_turn_environment = turn_environments.first();
         let environment = primary_turn_environment
@@ -688,7 +715,8 @@ impl Session {
                 .skills_for_config(&skills_input, fs)
                 .await,
         );
-        let goal_tools_supported = !per_turn_config.ephemeral && self.state_db().is_some();
+        let goal_tools_supported =
+            !transient && !per_turn_config.ephemeral && self.state_db().is_some();
         let mut turn_context: TurnContext = Self::make_turn_context(
             self.conversation_id,
             Some(Arc::clone(&self.services.auth_manager)),
@@ -716,6 +744,7 @@ impl Session {
             sub_id,
             skills_outcome,
             goal_tools_supported,
+            transient,
         );
         turn_context.realtime_active = self.conversation.running_state().await.is_some();
 
@@ -766,6 +795,7 @@ impl Session {
             session_configuration,
             /*final_output_json_schema*/ None,
             turn_environments,
+            /*transient*/ false,
         )
         .await
     }

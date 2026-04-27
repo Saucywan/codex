@@ -5158,6 +5158,11 @@ pub struct TurnEnvironmentParams {
 pub struct TurnStartParams {
     pub thread_id: String,
     pub input: Vec<UserInput>,
+    /// Run this as a one-off turn that is not added to future thread history.
+    #[experimental("turn/start.transient")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
+    pub transient: Option<bool>,
     /// Optional turn-scoped Responses API client metadata.
     #[experimental("turn/start.responsesapiClientMetadata")]
     #[ts(optional = nullable)]
@@ -10576,6 +10581,7 @@ mod tests {
         let without_override = TurnStartParams {
             thread_id: "thread_123".to_string(),
             input: vec![],
+            transient: None,
             responsesapi_client_metadata: None,
             environments: None,
             cwd: None,
@@ -10594,6 +10600,25 @@ mod tests {
         let serialized_without_override =
             serde_json::to_value(&without_override).expect("params should serialize");
         assert_eq!(serialized_without_override.get("serviceTier"), None);
+    }
+
+    #[test]
+    fn turn_start_params_round_trip_transient() {
+        let params: TurnStartParams = serde_json::from_value(json!({
+            "threadId": "thread_123",
+            "input": [],
+            "transient": true
+        }))
+        .expect("params should deserialize");
+
+        assert_eq!(params.transient, Some(true));
+        assert_eq!(
+            crate::experimental_api::ExperimentalApi::experimental_reason(&params),
+            Some("turn/start.transient")
+        );
+
+        let serialized = serde_json::to_value(&params).expect("params should serialize");
+        assert_eq!(serialized.get("transient"), Some(&json!(true)));
     }
 
     #[test]

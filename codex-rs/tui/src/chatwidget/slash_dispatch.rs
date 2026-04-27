@@ -234,6 +234,9 @@ impl ChatWidget {
             SlashCommand::Side => {
                 self.request_empty_side_conversation();
             }
+            SlashCommand::Btw => {
+                self.add_error_message("Usage: /btw <question>".to_string());
+            }
             SlashCommand::Agent | SlashCommand::MultiAgents => {
                 self.app_event_tx.send(AppEvent::OpenAgentPicker);
             }
@@ -701,6 +704,23 @@ impl ChatWidget {
                 );
                 self.request_side_conversation(parent_thread_id, Some(user_message));
             }
+            SlashCommand::Btw if !trimmed.is_empty() => {
+                let Some(_thread_id) = self.thread_id else {
+                    self.add_error_message(
+                        "'/btw' is unavailable before the session starts.".to_string(),
+                    );
+                    return;
+                };
+                let user_message = self.prepared_inline_user_message(
+                    args,
+                    text_elements,
+                    local_images,
+                    remote_image_urls,
+                    mention_bindings,
+                    source,
+                );
+                self.submit_transient_user_message(user_message);
+            }
             SlashCommand::Review if !trimmed.is_empty() => {
                 self.submit_op(AppCommand::review(ReviewRequest {
                     target: ReviewTarget::Custom { instructions: args },
@@ -859,6 +879,7 @@ impl ChatWidget {
             | SlashCommand::Plan
             | SlashCommand::Goal
             | SlashCommand::Collab
+            | SlashCommand::Btw
             | SlashCommand::Side
             | SlashCommand::Agent
             | SlashCommand::MultiAgents

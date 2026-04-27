@@ -6200,7 +6200,38 @@ impl ChatWidget {
         history_record: UserMessageHistoryRecord,
         shell_escape_policy: ShellEscapePolicy,
     ) -> (bool, Option<AppCommand>) {
+        self.submit_user_message_with_options(
+            user_message,
+            history_record,
+            shell_escape_policy,
+            /*transient*/ false,
+        )
+    }
+
+    fn submit_transient_user_message(&mut self, user_message: UserMessage) -> Option<AppCommand> {
+        self.submit_user_message_with_options(
+            user_message,
+            UserMessageHistoryRecord::UserMessageText,
+            ShellEscapePolicy::Disallow,
+            /*transient*/ true,
+        )
+        .1
+    }
+
+    fn submit_user_message_with_options(
+        &mut self,
+        user_message: UserMessage,
+        history_record: UserMessageHistoryRecord,
+        shell_escape_policy: ShellEscapePolicy,
+        transient: bool,
+    ) -> (bool, Option<AppCommand>) {
         if !self.is_session_configured() {
+            if transient {
+                self.add_error_message(
+                    "'/btw' is unavailable before the session starts.".to_string(),
+                );
+                return (false, None);
+            }
             tracing::warn!("cannot submit user message before session is configured; queueing");
             self.queued_user_messages
                 .push_front(QueuedUserMessage::from(user_message));
@@ -6241,6 +6272,13 @@ impl ChatWidget {
             text_elements,
             mention_bindings,
         } = user_message;
+
+        if transient && self.agent_turn_running {
+            self.add_error_message(
+                "'/btw' is unavailable while a task is in progress.".to_string(),
+            );
+            return (false, None);
+        }
 
         let render_in_history = !self.agent_turn_running;
         let mut items: Vec<UserInput> = Vec::new();
@@ -6407,7 +6445,7 @@ impl ChatWidget {
         } else {
             None
         };
-        let pending_steer = (!render_in_history).then(|| PendingSteer {
+        let pending_steer = (!transient && !render_in_history).then(|| PendingSteer {
             user_message: UserMessage {
                 text: text.clone(),
                 local_images: local_images.clone(),
@@ -6429,7 +6467,7 @@ impl ChatWidget {
             None => None,
         };
         let permission_profile = Some(self.config.permissions.permission_profile());
-        let op = AppCommand::user_turn(
+        let turn_args = (
             items,
             self.config.cwd.to_path_buf(),
             self.config.permissions.approval_policy.value(),
@@ -6445,6 +6483,37 @@ impl ChatWidget {
             collaboration_mode,
             personality,
         );
+        let op = if transient {
+            AppCommand::transient_user_turn(
+                turn_args.0,
+                turn_args.1,
+                turn_args.2,
+                turn_args.3,
+                turn_args.4,
+                turn_args.5,
+                turn_args.6,
+                turn_args.7,
+                turn_args.8,
+                turn_args.9,
+                turn_args.10,
+                turn_args.11,
+            )
+        } else {
+            AppCommand::user_turn(
+                turn_args.0,
+                turn_args.1,
+                turn_args.2,
+                turn_args.3,
+                turn_args.4,
+                turn_args.5,
+                turn_args.6,
+                turn_args.7,
+                turn_args.8,
+                turn_args.9,
+                turn_args.10,
+                turn_args.11,
+            )
+        };
 
         if !self.submit_op(op.clone()) {
             return (false, None);
@@ -6473,7 +6542,7 @@ impl ChatWidget {
                 None
             }
         };
-        if let Some(history_text) = history_text {
+        if !transient && let Some(history_text) = history_text {
             self.submit_op(Op::AddToHistory { text: history_text });
         }
 

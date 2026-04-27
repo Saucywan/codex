@@ -492,6 +492,7 @@ impl App {
                 Ok(true)
             }
             AppCommandView::UserTurn {
+                transient,
                 items,
                 cwd,
                 approval_policy,
@@ -507,7 +508,8 @@ impl App {
                 personality,
             } => {
                 let mut should_start_turn = true;
-                if let Some(turn_id) = self.active_turn_id_for_thread(thread_id).await {
+                if !transient && let Some(turn_id) = self.active_turn_id_for_thread(thread_id).await
+                {
                     let mut steer_turn_id = turn_id;
                     let mut retried_after_turn_mismatch = false;
                     loop {
@@ -589,6 +591,7 @@ impl App {
                             collaboration_mode.clone(),
                             *personality,
                             final_output_json_schema.clone(),
+                            transient,
                         )
                         .await?;
                 }

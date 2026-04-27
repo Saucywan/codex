@@ -7141,6 +7141,8 @@ impl CodexMessageProcessor {
             return;
         }
 
+        let transient = params.transient.unwrap_or(false);
+
         // Map v2 input items to core input items.
         let mapped_items: Vec<CoreInputItem> = params
             .input
@@ -7214,30 +7216,60 @@ impl CodexMessageProcessor {
 
         // Start the turn by submitting the user input. Return its submission id as turn_id.
         let turn_op = if has_any_overrides {
-            Op::UserInputWithTurnContext {
-                items: mapped_items,
-                environments,
-                final_output_json_schema: params.output_schema,
-                responsesapi_client_metadata: params.responsesapi_client_metadata,
-                cwd,
-                approval_policy,
-                approvals_reviewer,
-                sandbox_policy,
-                permission_profile,
-                windows_sandbox_level: None,
-                model,
-                effort,
-                summary,
-                service_tier,
-                collaboration_mode,
-                personality,
+            if transient {
+                Op::TransientUserInputWithTurnContext {
+                    items: mapped_items,
+                    environments,
+                    final_output_json_schema: params.output_schema,
+                    responsesapi_client_metadata: params.responsesapi_client_metadata,
+                    cwd,
+                    approval_policy,
+                    approvals_reviewer,
+                    sandbox_policy,
+                    permission_profile,
+                    windows_sandbox_level: None,
+                    model,
+                    effort,
+                    summary,
+                    service_tier,
+                    collaboration_mode,
+                    personality,
+                }
+            } else {
+                Op::UserInputWithTurnContext {
+                    items: mapped_items,
+                    environments,
+                    final_output_json_schema: params.output_schema,
+                    responsesapi_client_metadata: params.responsesapi_client_metadata,
+                    cwd,
+                    approval_policy,
+                    approvals_reviewer,
+                    sandbox_policy,
+                    permission_profile,
+                    windows_sandbox_level: None,
+                    model,
+                    effort,
+                    summary,
+                    service_tier,
+                    collaboration_mode,
+                    personality,
+                }
             }
         } else {
-            Op::UserInput {
-                items: mapped_items,
-                environments,
-                final_output_json_schema: params.output_schema,
-                responsesapi_client_metadata: params.responsesapi_client_metadata,
+            if transient {
+                Op::TransientUserInput {
+                    items: mapped_items,
+                    environments,
+                    final_output_json_schema: params.output_schema,
+                    responsesapi_client_metadata: params.responsesapi_client_metadata,
+                }
+            } else {
+                Op::UserInput {
+                    items: mapped_items,
+                    environments,
+                    final_output_json_schema: params.output_schema,
+                    responsesapi_client_metadata: params.responsesapi_client_metadata,
+                }
             }
         };
         let turn_id = self

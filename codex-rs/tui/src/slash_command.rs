@@ -36,6 +36,7 @@ pub enum SlashCommand {
     Goal,
     Collab,
     Agent,
+    Btw,
     Side,
     // Undo,
     Copy,
@@ -110,6 +111,7 @@ impl SlashCommand {
             SlashCommand::Goal => "set or view the goal for a long-running task",
             SlashCommand::Collab => "change collaboration mode (experimental)",
             SlashCommand::Agent | SlashCommand::MultiAgents => "switch the active agent thread",
+            SlashCommand::Btw => "ask a one-off question without adding it to history",
             SlashCommand::Side => "start a side conversation in an ephemeral fork",
             SlashCommand::Approvals => "choose what Codex is allowed to do",
             SlashCommand::Permissions => "choose what Codex is allowed to do",
@@ -145,6 +147,7 @@ impl SlashCommand {
                 | SlashCommand::Goal
                 | SlashCommand::Fast
                 | SlashCommand::Mcp
+                | SlashCommand::Btw
                 | SlashCommand::Side
                 | SlashCommand::Resume
                 | SlashCommand::SandboxReadRoot
@@ -179,6 +182,7 @@ impl SlashCommand {
             | SlashCommand::Memories
             | SlashCommand::Review
             | SlashCommand::Plan
+            | SlashCommand::Btw
             | SlashCommand::Clear
             | SlashCommand::Logout
             | SlashCommand::MemoryDrop
@@ -260,5 +264,12 @@ mod tests {
             SlashCommand::from_str("autoreview"),
             Ok(SlashCommand::AutoReview)
         );
+    }
+
+    #[test]
+    fn btw_command_supports_inline_args() {
+        assert_eq!(SlashCommand::Btw.command(), "btw");
+        assert_eq!(SlashCommand::from_str("btw"), Ok(SlashCommand::Btw));
+        assert!(SlashCommand::Btw.supports_inline_args());
     }
 }

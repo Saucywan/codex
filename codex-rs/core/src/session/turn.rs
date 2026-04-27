@@ -131,11 +131,44 @@ use tracing::warn;
 /// - If the model sends only an assistant message, we record it in the
 ///   conversation history and consider the turn complete.
 ///
+pub(crate) async fn run_turn(
+    sess: Arc<Session>,
+    turn_context: Arc<TurnContext>,
+    input: Vec<UserInput>,
+    prewarmed_client_session: Option<ModelClientSession>,
+    cancellation_token: CancellationToken,
+) -> Option<String> {
+    let transient_state = if turn_context.transient {
+        Some((
+            sess.snapshot_transient_turn_state().await,
+            turn_context.config.cwd.clone(),
+        ))
+    } else {
+        None
+    };
+
+    let last_agent_message = run_turn_inner(
+        Arc::clone(&sess),
+        turn_context,
+        input,
+        prewarmed_client_session,
+        cancellation_token,
+    )
+    .await;
+
+    if let Some((snapshot, transient_cwd)) = transient_state {
+        sess.restore_transient_turn_state(snapshot, &transient_cwd)
+            .await;
+    }
+
+    last_agent_message
+}
+
 #[expect(
     clippy::await_holding_invalid_type,
     reason = "turn execution must keep active-turn state transitions atomic"
 )]
-pub(crate) async fn run_turn(
+async fn run_turn_inner(
     sess: Arc<Session>,
     turn_context: Arc<TurnContext>,
     input: Vec<UserInput>,
@@ -153,11 +186,15 @@ pub(crate) async fn run_turn(
     // new user message are recorded. Estimate pending incoming items (context
     // diffs/full reinjection + user input) and trigger compaction preemptively
     // when they would push the thread over the compaction threshold.
-    let pre_sampling_compacted = match run_pre_sampling_compact(&sess, &turn_context).await {
-        Ok(pre_sampling_compacted) => pre_sampling_compacted,
-        Err(_) => {
-            error!("Failed to run pre-sampling compact");
-            return None;
+    let pre_sampling_compacted = if turn_context.transient {
+        false
+    } else {
+        match run_pre_sampling_compact(&sess, &turn_context).await {
+            Ok(pre_sampling_compacted) => pre_sampling_compacted,
+            Err(_) => {
+                error!("Failed to run pre-sampling compact");
+                return None;
+            }
         }
     };
     if pre_sampling_compacted && let Some(mut client_session) = prewarmed_client_session.take() {
@@ -486,7 +523,7 @@ pub(crate) async fn run_turn(
                 );
 
                 // as long as compaction works well in getting us way below the token limit, we shouldn't worry about being in an infinite loop.
-                if token_limit_reached && needs_follow_up {
+                if !turn_context.transient && token_limit_reached && needs_follow_up {
                     if run_auto_compact(
                         &sess,
                         &turn_context,

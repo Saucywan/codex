@@ -36,6 +36,19 @@ pub(crate) struct SessionState {
     next_turn_is_first: bool,
 }
 
+pub(crate) struct TransientTurnStateSnapshot {
+    session_configuration: SessionConfiguration,
+    history: ContextManager,
+    server_reasoning_included: bool,
+    dependency_env: HashMap<String, String>,
+    mcp_dependency_prompted: HashSet<String>,
+    previous_turn_settings: Option<PreviousTurnSettings>,
+    active_connector_selection: HashSet<String>,
+    pending_session_start_source: Option<codex_hooks::SessionStartSource>,
+    granted_permissions: Option<AdditionalPermissionProfile>,
+    next_turn_is_first: bool,
+}
+
 impl SessionState {
     /// Create a new session state mirroring previous `State::default()` semantics.
     pub(crate) fn new(session_configuration: SessionConfiguration) -> Self {
@@ -225,6 +238,38 @@ impl SessionState {
 
     pub(crate) fn granted_permissions(&self) -> Option<AdditionalPermissionProfile> {
         self.granted_permissions.clone()
+    }
+
+    pub(crate) fn snapshot_transient_turn_state(&self) -> TransientTurnStateSnapshot {
+        TransientTurnStateSnapshot {
+            session_configuration: self.session_configuration.clone(),
+            history: self.history.clone(),
+            server_reasoning_included: self.server_reasoning_included,
+            dependency_env: self.dependency_env.clone(),
+            mcp_dependency_prompted: self.mcp_dependency_prompted.clone(),
+            previous_turn_settings: self.previous_turn_settings.clone(),
+            active_connector_selection: self.active_connector_selection.clone(),
+            pending_session_start_source: self.pending_session_start_source.clone(),
+            granted_permissions: self.granted_permissions.clone(),
+            next_turn_is_first: self.next_turn_is_first,
+        }
+    }
+
+    pub(crate) fn restore_transient_turn_state(
+        &mut self,
+        snapshot: TransientTurnStateSnapshot,
+    ) -> SessionConfiguration {
+        self.session_configuration = snapshot.session_configuration.clone();
+        self.history = snapshot.history;
+        self.server_reasoning_included = snapshot.server_reasoning_included;
+        self.dependency_env = snapshot.dependency_env;
+        self.mcp_dependency_prompted = snapshot.mcp_dependency_prompted;
+        self.previous_turn_settings = snapshot.previous_turn_settings;
+        self.active_connector_selection = snapshot.active_connector_selection;
+        self.pending_session_start_source = snapshot.pending_session_start_source;
+        self.granted_permissions = snapshot.granted_permissions;
+        self.next_turn_is_first = snapshot.next_turn_is_first;
+        snapshot.session_configuration
     }
 }
 
