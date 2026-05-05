@@ -372,6 +372,123 @@ async fn turn_start_btw_command_marks_turn_transient_and_strips_command() -> Res
 }
 
 #[tokio::test]
+async fn turn_start_transient_param_marks_turn_transient_and_excludes_followup_history()
+-> Result<()> {
+    let responses = vec![
+        create_final_assistant_message_sse_response("Transient desktop answer")?,
+        create_final_assistant_message_sse_response("Regular answer")?,
+    ];
+    let server = create_mock_responses_server_sequence_unchecked(responses).await;
+
+    let codex_home = TempDir::new()?;
+    create_config_toml(
+        codex_home.path(),
+        &server.uri(),
+        "never",
+        &BTreeMap::from([(Feature::Personality, true)]),
+    )?;
+
+    let mut mcp = McpProcess::new(codex_home.path()).await?;
+    timeout(DEFAULT_READ_TIMEOUT, mcp.initialize()).await??;
+
+    let thread_req = mcp
+        .send_thread_start_request(ThreadStartParams {
+            model: Some("mock-model".to_string()),
+            ..Default::default()
+        })
+        .await?;
+    let thread_resp: JSONRPCResponse = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_response_message(RequestId::Integer(thread_req)),
+    )
+    .await??;
+    let ThreadStartResponse { thread, .. } = to_response::<ThreadStartResponse>(thread_resp)?;
+
+    let transient_turn_req = mcp
+        .send_turn_start_request(TurnStartParams {
+            thread_id: thread.id.clone(),
+            input: vec![V2UserInput::Text {
+                text: "desktop-only question".to_string(),
+                text_elements: Vec::new(),
+            }],
+            transient: Some(true),
+            ..Default::default()
+        })
+        .await?;
+    let transient_turn_resp: JSONRPCResponse = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_response_message(RequestId::Integer(transient_turn_req)),
+    )
+    .await??;
+    let TurnStartResponse {
+        turn: transient_turn,
+    } = to_response::<TurnStartResponse>(transient_turn_resp)?;
+    assert!(transient_turn.transient);
+
+    let started = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_notification_message("turn/started"),
+    )
+    .await??;
+    let started: TurnStartedNotification =
+        serde_json::from_value(started.params.expect("turn/started params"))?;
+    assert!(started.turn.transient);
+
+    let completed = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_notification_message("turn/completed"),
+    )
+    .await??;
+    let completed: TurnCompletedNotification =
+        serde_json::from_value(completed.params.expect("turn/completed params"))?;
+    assert!(completed.turn.transient);
+
+    let regular_turn_req = mcp
+        .send_turn_start_request(TurnStartParams {
+            thread_id: thread.id,
+            input: vec![V2UserInput::Text {
+                text: "regular follow up".to_string(),
+                text_elements: Vec::new(),
+            }],
+            ..Default::default()
+        })
+        .await?;
+    let regular_turn_resp: JSONRPCResponse = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_response_message(RequestId::Integer(regular_turn_req)),
+    )
+    .await??;
+    let TurnStartResponse { turn: regular_turn } =
+        to_response::<TurnStartResponse>(regular_turn_resp)?;
+    assert!(!regular_turn.transient);
+
+    timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_notification_message("turn/completed"),
+    )
+    .await??;
+
+    let requests = server
+        .received_requests()
+        .await
+        .expect("failed to fetch received requests");
+    let followup_request = requests
+        .last()
+        .expect("expected followup request to reach mock server");
+    assert!(body_contains(followup_request, "regular follow up"));
+    assert!(
+        !body_contains(followup_request, "desktop-only question"),
+        "transient question should not be replayed into later model history"
+    );
+    assert!(
+        !body_contains(followup_request, "Transient desktop answer"),
+        "transient answer should not be replayed into later model history"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
 async fn turn_start_emits_thread_scoped_warning_notification_for_trimmed_skills() -> Result<()> {
     let responses = vec![create_final_assistant_message_sse_response("Done")?];
     let server = create_mock_responses_server_sequence_unchecked(responses).await;

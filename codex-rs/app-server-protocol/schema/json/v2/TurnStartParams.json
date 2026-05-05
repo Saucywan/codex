@@ -908,6 +908,13 @@
     },
     "threadId": {
       "type": "string"
+    },
+    "transient": {
+      "description": "Run this as a one-off turn that is not added to future thread history.",
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   },
   "required": [

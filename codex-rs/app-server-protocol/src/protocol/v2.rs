@@ -5162,7 +5162,6 @@ pub struct TurnStartParams {
     pub thread_id: String,
     pub input: Vec<UserInput>,
     /// Run this as a one-off turn that is not added to future thread history.
-    #[experimental("turn/start.transient")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional = nullable)]
     pub transient: Option<bool>,
@@ -10617,7 +10616,7 @@ mod tests {
         assert_eq!(params.transient, Some(true));
         assert_eq!(
             crate::experimental_api::ExperimentalApi::experimental_reason(&params),
-            Some("turn/start.transient")
+            None
         );
 
         let serialized = serde_json::to_value(&params).expect("params should serialize");

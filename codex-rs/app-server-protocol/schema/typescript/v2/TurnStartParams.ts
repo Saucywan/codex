@@ -14,6 +14,9 @@ import type { SandboxPolicy } from "./SandboxPolicy";
 import type { UserInput } from "./UserInput";
 
 export type TurnStartParams = {threadId: string, input: Array<UserInput>, /**
+ * Run this as a one-off turn that is not added to future thread history.
+ */
+transient?: boolean | null, /**
  * Override the working directory for this turn and subsequent turns.
  */
 cwd?: string | null, /**

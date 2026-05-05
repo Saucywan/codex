@@ -1454,6 +1454,7 @@ mod tests {
             turns[0],
             Turn {
                 id: "turn-image".into(),
+                transient: false,
                 status: TurnStatus::Completed,
                 error: None,
                 started_at: None,
@@ -2736,6 +2737,7 @@ mod tests {
             turns,
             vec![Turn {
                 id: "turn-compact".into(),
+                transient: false,
                 status: TurnStatus::Completed,
                 error: None,
                 started_at: None,
@@ -2992,6 +2994,7 @@ mod tests {
             turns[0],
             Turn {
                 id: "turn-a".into(),
+                transient: false,
                 status: TurnStatus::Completed,
                 error: None,
                 started_at: None,
